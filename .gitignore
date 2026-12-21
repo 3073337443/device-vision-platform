@@ -1,0 +1,36 @@
+# Build outputs
+bin/
+obj/
+publish/
+TestResults/
+coverage*.xml
+
+# IDE
+.vs/
+.vscode/
+.idea/
+*.user
+*.suo
+*.sln.docstates
+
+# Runtime data
+logs/
+data/
+App_Data/
+*.db
+*.db-shm
+*.db-wal
+*.sqlite
+offline-queue.json
+pending-inspections.json
+
+# Environment and secrets
+.env
+appsettings.Local.json
+*.pfx
+*.pem
+secrets.json
+
+# OS
+Thumbs.db
+.DS_Store

@@ -1,0 +1,86 @@
+name: devicevision
+
+services:
+  mysql:
+    image: mysql:8.0
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: ${MYSQL_DATABASE:-devicevision}
+      MYSQL_USER: ${MYSQL_USER:-devicevision}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?Set MYSQL_PASSWORD in deploy/.env}
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Set MYSQL_ROOT_PASSWORD in deploy/.env}
+      TZ: Asia/Shanghai
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$$MYSQL_USER -p$$MYSQL_PASSWORD --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 25s
+    networks:
+      - backend
+
+  api:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.api
+    restart: unless-stopped
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      TZ: Asia/Shanghai
+      Database__Provider: MySql
+      ConnectionStrings__Default: "Server=mysql;Port=3306;Database=${MYSQL_DATABASE:-devicevision};User=${MYSQL_USER:-devicevision};Password=${MYSQL_PASSWORD}"
+      Jwt__Key: ${JWT_KEY:?Set JWT_KEY in deploy/.env}
+      Jwt__Issuer: ${JWT_ISSUER:-DeviceVision}
+      Jwt__Audience: ${JWT_AUDIENCE:-DeviceVisionClients}
+      Collector__ApiKey: ${COLLECTOR_API_KEY:?Set COLLECTOR_API_KEY in deploy/.env}
+      Seed__AdminPassword: ${SEED_ADMIN_PASSWORD:-}
+      Monitoring__OfflineAfterSeconds: 120
+      RateLimit__LoginPermitPerMinute: 10
+      Serilog__MinimumLevel__Default: Information
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - api-logs:/app/logs
+    networks:
+      - backend
+
+  collector:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.collector
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      DOTNET_ENVIRONMENT: Production
+      Collector__ApiBaseUrl: http://api:8080
+      Collector__ApiKey: ${COLLECTOR_API_KEY:?Set COLLECTOR_API_KEY in deploy/.env}
+      Collector__TickSeconds: 5
+      Collector__DefaultIntervalSeconds: 5
+      Collector__BatchSize: 100
+      Collector__QueueFilePath: /app/data/offline-queue.json
+      Collector__MaxQueueSize: 5000
+      Collector__RequestTimeoutSeconds: 10
+    volumes:
+      - collector-data:/app/data
+    networks:
+      - backend
+
+volumes:
+  mysql-data:
+  api-logs:
+  collector-data:
+
+networks:
+  backend:
+    driver: bridge
